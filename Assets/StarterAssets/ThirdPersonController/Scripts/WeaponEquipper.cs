@@ -5,15 +5,18 @@ using UnityEngine;
 /// and driving an Animator bool (e.g. HasWeapon) so the Animator can switch
 /// between unarmed and weapon attack animations.
 /// </summary>
-[DisallowMultipleComponent]
 public class WeaponEquipper : MonoBehaviour
 {
+    [Header("Slot")]
+    [Tooltip("Which hand this equipper represents.")]
+    public WeaponSlot handSlot = WeaponSlot.RightHand;
+
     [Header("References")]
     [Tooltip("Animator that controls this character.")]
     [SerializeField] private Animator animator;
 
-    [Tooltip("Socket transform under the right hand bone where weapons are attached.")]
-    [SerializeField] private Transform rightHandSocket;
+    [Tooltip("Socket transform under the hand bone where weapons are attached.")]
+    [SerializeField] private Transform handSocket;
 
     [Header("Animator Parameters")]
     [Tooltip("Bool parameter that is true while a weapon is equipped (e.g. HasWeapon).")]
@@ -54,7 +57,7 @@ public class WeaponEquipper : MonoBehaviour
 
         _weaponEquippedBoolHash = Animator.StringToHash(weaponEquippedBoolName);
 
-        if (startingWeaponPrefab != null && rightHandSocket != null)
+        if (startingWeaponPrefab != null && handSocket != null)
         {
             EquipWeapon(startingWeaponPrefab);
         }
@@ -65,7 +68,7 @@ public class WeaponEquipper : MonoBehaviour
     }
 
     /// <summary>
-    /// Equip the given weapon prefab at the right-hand socket, replacing any current weapon.
+    /// Equip the given weapon prefab at this hand's socket, replacing any current weapon.
     /// </summary>
     public void EquipWeapon(GameObject weaponPrefab)
     {
@@ -75,9 +78,9 @@ public class WeaponEquipper : MonoBehaviour
             return;
         }
 
-        if (rightHandSocket == null)
+        if (handSocket == null)
         {
-            Debug.LogWarning($"{nameof(WeaponEquipper)} on {name}: Right hand socket is not assigned.", this);
+            Debug.LogWarning($"{nameof(WeaponEquipper)} on {name}: Hand socket is not assigned.", this);
             return;
         }
 
@@ -88,9 +91,10 @@ public class WeaponEquipper : MonoBehaviour
             _currentWeaponInstance = null;
         }
 
-        _currentWeaponInstance = Instantiate(weaponPrefab, rightHandSocket);
-        _currentWeaponInstance.transform.localPosition = Vector3.zero;
-        _currentWeaponInstance.transform.localRotation = Quaternion.identity;
+        // Instantiate as a child of the socket. We intentionally
+        // do NOT override localPosition/localRotation so the
+        // prefab's authored offset relative to the socket is kept.
+        _currentWeaponInstance = Instantiate(weaponPrefab, handSocket);
 
         // If the weapon prefab has any Hitbox components, assign
         // their ownerRoot so they know who NOT to hit.

@@ -18,6 +18,12 @@ public class Health : MonoBehaviour
     public int CurrentHealth { get; private set; }
     public bool IsDead { get; private set; }
 
+    // Optional: external systems (like EquipmentManager) can treat this as the
+    // unmodified baseline max health that armor bonuses are added on top of.
+    // If left at 0, Awake() will initialize it from MaxHealth.
+    [Tooltip("Baseline max health before any runtime bonuses (e.g. armor). If 0, initialized from MaxHealth on Awake.")]
+    public int BaseMaxHealth = 0;
+
     [Header("Death Behaviour")]
     [Tooltip("If true, this GameObject is destroyed when health reaches zero.")]
     public bool DestroyOnDeath = false;
@@ -67,6 +73,14 @@ public class Health : MonoBehaviour
 
     private void Awake()
     {
+        // Initialize baseline max health first so external systems can adjust
+        // MaxHealth later while still knowing the starting value.
+        if (BaseMaxHealth <= 0)
+        {
+            BaseMaxHealth = Mathf.Max(1, MaxHealth);
+        }
+
+        MaxHealth = Mathf.Max(1, MaxHealth);
         CurrentHealth = Mathf.Max(1, MaxHealth);
         IsDead = false;
 
@@ -96,6 +110,32 @@ public class Health : MonoBehaviour
     }
 
     /// <summary>
+    /// Adjusts MaxHealth, optionally preserving the current health fraction.
+    /// Used by equipment/armor systems when applying or removing bonuses.
+    /// </summary>
+    /// <param name="newMax">New maximum health value (will be clamped to at least 1).</param>
+    /// <param name="keepCurrentFraction">
+    /// If true, CurrentHealth is scaled to keep approximately the same fraction
+    /// of the new MaxHealth. If false, CurrentHealth is simply clamped to newMax.
+    /// </param>
+    public void SetMaxHealth(int newMax, bool keepCurrentFraction)
+    {
+        newMax = Mathf.Max(1, newMax);
+
+        if (keepCurrentFraction && MaxHealth > 0)
+        {
+            float fraction = (float)CurrentHealth / MaxHealth;
+            MaxHealth = newMax;
+            CurrentHealth = Mathf.Clamp(Mathf.RoundToInt(MaxHealth * fraction), 1, MaxHealth);
+        }
+        else
+        {
+            MaxHealth = newMax;
+            CurrentHealth = Mathf.Clamp(CurrentHealth, 1, MaxHealth);
+        }
+    }
+
+    /// <summary>
     /// Apply damage to this object.
     /// Ignores non-positive damage and further hits after death.
     /// </summary>
@@ -104,6 +144,18 @@ public class Health : MonoBehaviour
     {
         if (IsDead) return;
         if (amount <= 0) return;
+
+        // Allow an optional blocking/mitigation component on the same GameObject
+        // to adjust incoming damage before it is applied.
+        var block = GetComponent<PlayerBlock>();
+        if (block != null)
+        {
+            amount = block.ModifyIncomingDamage(amount);
+            if (amount <= 0)
+            {
+                return;
+            }
+        }
 
         int previous = CurrentHealth;
         CurrentHealth = Mathf.Max(0, CurrentHealth - amount);

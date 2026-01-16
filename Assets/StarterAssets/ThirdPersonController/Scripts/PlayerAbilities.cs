@@ -88,6 +88,22 @@ namespace StarterAssets
 		[Tooltip("Animator layer index used for these states (usually 0).")]
 		[SerializeField] private int animatorLayerIndex = 0;
 
+		[Header("Heavy & Running Attacks")]
+		[Tooltip("Trigger used for a stationary heavy attack when holding sprint without move input.")]
+		[SerializeField] private string heavyAttackTriggerName = "HeavyAttack";
+
+		[Tooltip("Animator state name for the heavy attack.")]
+		[SerializeField] private string heavyAttackStateName = "HeavyAttack";
+
+		[Tooltip("Trigger used for a running attack when sprinting with move input.")]
+		[SerializeField] private string runningAttackTriggerName = "RunAttack";
+
+		[Tooltip("Animator state name for the running attack.")]
+		[SerializeField] private string runningAttackStateName = "RunAttack";
+
+		[Tooltip("Movement input magnitude above this counts as 'running' for running attacks.")]
+		[SerializeField] private float runningAttackInputThreshold = 0.3f;
+
 		[Header("Combo Settings")]
 		[Tooltip("Normalized time (0-1) in the current attack clip after which a queued input will trigger the NextAttack transition.")]
 		[Range(0.1f, 0.95f)]
@@ -153,6 +169,8 @@ namespace StarterAssets
 		private int _backstepStateHash;
 		private int _attackTriggerHash;
 		private int _nextAttackTriggerHash;
+		private int _heavyAttackTriggerHash;
+		private int _runningAttackTriggerHash;
 		private int _nextDodgeTriggerHash;
 		private int _lockOnDodgeHorizontalHash;
 		private int _lockOnDodgeVerticalHash;
@@ -224,6 +242,8 @@ namespace StarterAssets
 			_backstepStateHash = Animator.StringToHash(backstepStateName);
 			_attackTriggerHash = Animator.StringToHash(attackTriggerName);
 			_nextAttackTriggerHash = Animator.StringToHash(nextAttackTriggerName);
+			_heavyAttackTriggerHash = Animator.StringToHash(heavyAttackTriggerName);
+			_runningAttackTriggerHash = Animator.StringToHash(runningAttackTriggerName);
 			_nextDodgeTriggerHash = Animator.StringToHash(nextDodgeTriggerName);
 			_lockOnDodgeHorizontalHash = Animator.StringToHash(lockOnDodgeHorizontalParam);
 			_lockOnDodgeVerticalHash = Animator.StringToHash(lockOnDodgeVerticalParam);
@@ -263,10 +283,15 @@ namespace StarterAssets
 			bool inWeaponAttack1 = !string.IsNullOrEmpty(weaponAttack1StateName) && stateInfo.IsName(weaponAttack1StateName);
 			bool inWeaponAttack2 = !string.IsNullOrEmpty(weaponAttack2StateName) && stateInfo.IsName(weaponAttack2StateName);
 
+			// Heavy / running attack states (optional)
+			bool inHeavyAttack = !string.IsNullOrEmpty(heavyAttackStateName) && stateInfo.IsName(heavyAttackStateName);
+			bool inRunningAttack = !string.IsNullOrEmpty(runningAttackStateName) && stateInfo.IsName(runningAttackStateName);
+
 			// Any attack state (used for ability gating / steering)
 			bool inAnyAttack =
 				inUnarmedAttack0 || inUnarmedAttack1 || inUnarmedAttack2 ||
-				inWeaponAttack0 || inWeaponAttack1 || inWeaponAttack2;
+				inWeaponAttack0 || inWeaponAttack1 || inWeaponAttack2 ||
+				inHeavyAttack || inRunningAttack;
 			_abilityActive = inAnyDodge || inAnyAttack;
 
 			// When we first enter the Backstep state, reset its per-step
@@ -451,7 +476,29 @@ namespace StarterAssets
 
 			if (attackPressed)
 			{
-				StartFirstAttack();
+				// Decide between running attack, heavy attack, and normal light attack.
+				bool sprintHeld = starterInputs != null && starterInputs.sprint;
+				Vector2 moveInput = starterInputs != null ? starterInputs.move : Vector2.zero;
+				bool isMovingForRunningAttack = moveInput.sqrMagnitude > runningAttackInputThreshold * runningAttackInputThreshold;
+
+				if (sprintHeld)
+				{
+					if (isMovingForRunningAttack)
+					{
+						// Movement + Shift + Left Click => running attack
+						StartRunningAttack();
+					}
+					else
+					{
+						// Shift + Left Click without movement => heavy attack
+						StartHeavyAttack();
+					}
+				}
+				else
+				{
+					// Normal light attack combo (no sprint held)
+					StartFirstAttack();
+				}
 			}
 		}
 
@@ -520,6 +567,34 @@ namespace StarterAssets
 			// Start the combo chain from the first attack state.
 			animator.ResetTrigger(_nextAttackTriggerHash);
 			animator.SetTrigger(_attackTriggerHash);
+			_comboQueued = false;
+		}
+
+		private void StartHeavyAttack()
+		{
+			// Heavy attack: single, stronger attack, uses its own animation.
+			_abilityActive = true;
+
+			if (_heavyAttackTriggerHash != 0)
+			{
+				animator.ResetTrigger(_nextAttackTriggerHash);
+				animator.SetTrigger(_heavyAttackTriggerHash);
+			}
+
+			_comboQueued = false;
+		}
+
+		private void StartRunningAttack()
+		{
+			// Running attack: attack while sprinting with move input.
+			_abilityActive = true;
+
+			if (_runningAttackTriggerHash != 0)
+			{
+				animator.ResetTrigger(_nextAttackTriggerHash);
+				animator.SetTrigger(_runningAttackTriggerHash);
+			}
+
 			_comboQueued = false;
 		}
 

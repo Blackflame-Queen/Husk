@@ -136,6 +136,9 @@ namespace StarterAssets
         private GameObject _mainCamera;
         private LockOnTargeting _lockOnTargeting;
 
+        // Optional blocking component used to modify movement while blocking
+        private PlayerBlock _playerBlock;
+
         // cached Cinemachine components for camera offset tweaks
         private Cinemachine3rdPersonFollow _thirdPersonFollow;
         private Vector3 _defaultShoulderOffset;
@@ -175,6 +178,7 @@ namespace StarterAssets
             _controller = GetComponent<CharacterController>();
             _input = GetComponent<StarterAssetsInputs>();
             _lockOnTargeting = GetComponent<LockOnTargeting>();
+            _playerBlock = GetComponent<PlayerBlock>();
 #if ENABLE_INPUT_SYSTEM
             _playerInput = GetComponent<PlayerInput>();
 #else
@@ -389,6 +393,13 @@ namespace StarterAssets
             // note: Vector2's == operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is no input, set the target speed to 0
             if (_input.move == Vector2.zero) targetSpeed = 0.0f;
+
+            // While blocking, disable horizontal movement but keep rotation.
+            bool isBlocking = _playerBlock != null && _playerBlock.IsBlocking;
+            if (isBlocking)
+            {
+                targetSpeed = 0.0f;
+            }
 
             // a reference to the players current horizontal velocity
             float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
